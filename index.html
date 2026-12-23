@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>פינג פונג</title>
+<meta name="claude:search" content="משחק טניס שולחן בדפדפן נגד המחשב, בתצוגת פרספקטיבה. מזיזים את המחבט בעכבר או באצבע, ועוצמת החבטה לפי מהירות ההחלקה, ומשחקים עד 11 נקודות.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:#141a4a}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:none}
+#invite{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));padding:10px 18px;border:0;border-radius:8px;background:#ffd84a;color:#141a4a;font:700 16px system-ui;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="משחק פינג פונג"></canvas>
+<button id="invite" hidden>העתק קישור להזמנת חבר</button>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d');
+let W,H,me=0,ai=0,px=0,vx=0,last=0,tx=0,tz=0,pz=0,vz=0,power=0,ball=null,msg='לחצו כדי להגיש',over=false,rally=0,wait=0;
+function size(){const d=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+function P(x,y,z){const s=1/(1+z*1.1),half=Math.min(W*.44,H*.5);
+ const base=H*.8,far=H*.27,k=(1-s)/(1-1/2.1);
+ return{x:W/2+x*half*s,y:base+(far-base)*k-y*half*s,s:s*half}}
+function poly(pts,col){g.fillStyle=col;g.beginPath();pts.forEach((p,i)=>{const q=P(...p);i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y)});g.fill()}
+function line(a,b,w,col){const p=P(...a),q=P(...b);g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);g.stroke()}
+function paddle(x,z,col){const p=P(x,.16,z),r=p.s*.15;
+ g.fillStyle='#c98d4f';g.fillRect(p.x-r*.22,p.y+r*.7,r*.44,r*.9);
+ g.fillStyle=col;g.beginPath();g.ellipse(p.x,p.y,r,r*1.05,0,0,7);g.fill();
+ g.strokeStyle='#fff8';g.lineWidth=2;g.stroke()}
+function shot(from,x0,x1,dur,curve){const z0=from?(two?oz:1):pz;ball={from,x0,x1,dur,curve,z0,t:0,x:x0,y:.22,z:z0}}
+function serve(){if(guest){clicks++;return}if(ball||wait>0)return;if(over){me=ai=0;over=false}msg='';rally=0;
+ const server=Math.floor((me+ai)/2)%2;
+ shot(server,server?aiX:px,(Math.random()-.5)*1.2,1.15,0)}
+function point(mine){mine?me++:ai++;ball=null;wait=.7;
+ const top=Math.max(me,ai);
+ if(top>=11&&Math.abs(me-ai)>1){over=true;msg=me>ai?'ניצחת! לחצו לשחק שוב':'הפסדת. לחצו לשחק שוב'}
+ else msg=(mine?'נקודה לך':'נקודה ליריב')+', לחצו להגשה'}
+let aiX=0,aiErr=0,oz=1.02,two=false,guest=false,room=null,gs=null,hs=null,clicks=0,seen=0;
+const invite=location.hash.slice(1),btn=document.getElementById('invite');
+let conn=null,theirs=null,sent=0,was=false,link='',status='';
+function reset(){me=ai=0;ball=null;over=false;oz=1.02;aiX=0;seen=0;theirs=null}
+function attach(c2){
+ if(conn&&conn.open){c2.close();return}
+ conn=c2;
+ c2.on('data',d=>{theirs=d});
+ c2.on('open',()=>{status='';btn.hidden=true});
+ c2.on('close',()=>{conn=null;status='החבר התנתק';btn.hidden=!!invite});
+}
+if(window.Peer){
+ const peer=new Peer();
+ peer.on('open',id=>{if(invite){status='מתחבר לחבר…';attach(peer.connect(invite))}
+  else{link=location.href.split('#')[0]+'#'+id;btn.hidden=false}});
+ peer.on('connection',c2=>{if(!invite)attach(c2)});
+ peer.on('error',()=>{status='החיבור נכשל, רעננו את הדף או בקשו קישור חדש'});
+}else status='אי אפשר להתחבר לחבר כרגע';
+btn.onclick=()=>navigator.clipboard.writeText(link).then(()=>{btn.textContent='הקישור הועתק, שלחו לחבר'},()=>prompt('העתיקו את הקישור:',link));
+function sync(){
+ const on=!!(conn&&conn.open);
+ two=on&&!invite;guest=!!invite;
+ if(on!==was){was=on;reset();msg=on?'מחוברים! לחצו להגשה':'לחצו כדי להגיש'}
+ gs=two?theirs||{}:null;hs=guest&&theirs?theirs.s:null;
+ const now=performance.now();
+ if(on&&now-sent>30){sent=now;
+  conn.send(two?{s:{b:ball?[ball.x,ball.y,ball.z]:null,me,ai,over,px,pz,power}}:{x:px,z:pz,vx,vz,n:clicks})}
+}
+const num=v=>Number.isFinite(v)?v:0;
+function step(dt){
+ wait-=dt;
+ const ox=px,oy=pz;px=tx;pz=tz;
+ vx=vx*.6+((px-ox)/dt)*.4;
+ vz=vz*.6+((pz-oy)/dt)*.4;
+ const goal=ball&&!ball.from?ball.x1+aiErr:0;
+ if(!two&&!guest){aiX+=(goal-aiX)*Math.min(1,dt*9);oz=1.02}
+ sync();
+ if(guest){
+  if(hs){const q=hs.b;ball=q?{x:-num(q[0]),y:num(q[1]),z:1-num(q[2])}:null;
+   me=num(hs.ai);ai=num(hs.me);power=num(hs.power);aiX=-num(hs.px);oz=1-num(hs.pz);
+   msg=q?'':hs.over?(me>ai?'ניצחת!':'הפסדת')+' לחצו לשחק שוב':'לחצו להגשה'}
+  return}
+ if(two){aiX=-num(gs.x);oz=1-num(gs.z);if(num(gs.n)!==seen){seen=num(gs.n);serve()}}
+ if(!ball)return;
+ const b=ball;b.t+=dt/b.dur;const t=Math.min(b.t,1);
+ b.x=b.x0+(b.x1-b.x0)*t+b.curve*Math.sin(Math.PI*t);
+ b.z=b.from?b.z0+(-.2-b.z0)*t:b.z0+((two?1.2:1)-b.z0)*t;
+ b.y=t<.68?.22*(1-t/.68)+.34*Math.sin(Math.PI*t/.68):.2*Math.sin((t-.68)/.32*Math.PI/2);
+ if(b.from){
+  const rel=b.z-pz,crossed=b.rel>0&&rel<=0;b.rel=rel;
+  const off=b.x-px;
+  if(crossed&&Math.abs(off)<.3){
+   rally++;
+   power=Math.min(1,Math.hypot(vx*.5,Math.max(0,vz))/2.6);
+   const aim=Math.max(-.9,Math.min(.9,off*1.4+vx*.1+b.x*.2));
+   shot(0,b.x,aim,1.3-power*.75,0);
+   aiErr=Math.random()<.08+power*.3?(aim>0?-0.5:0.5):0;
+  }else if(b.t>=1)point(Math.abs(b.x1)>1.02);
+  return;
+ }
+ if(two){
+  const rel=b.z-oz,crossed=b.rel<0&&rel>=0;b.rel=rel;
+  if(crossed&&Math.abs(b.x-aiX)<.3){
+   rally++;
+   const gx=-num(gs.vx),off=b.x-aiX;
+   power=Math.min(1,Math.hypot(gx*.5,Math.max(0,num(gs.vz)))/2.6);
+   shot(1,b.x,Math.max(-.9,Math.min(.9,off*1.4+gx*.1+b.x*.2)),1.3-power*.75,0);
+  }else if(b.t>=1)point(true);
+  return;
+ }
+ if(b.t<1)return;
+ if(Math.abs(b.x1-aiX)>.27)return point(true);
+ rally++;
+ shot(1,b.x1,(Math.random()-.5)*1.6,Math.max(.7,1.15-rally*.03),0);
+}
+function draw(){
+ g.fillStyle='#141a4a';g.fillRect(0,0,W,H);
+ g.fillStyle='#232c72';g.fillRect(0,H*.42,W,H);
+ [-0.85,.85].forEach(x=>[.08,.92].forEach(z=>line([x,-.04,z],[x,-.55,z],8*(1-z*.4),'#0b0f2e')));
+ poly([[-1,0,0],[1,0,0],[1,0,1],[-1,0,1]],'#0f8f7a');
+ poly([[-1,0,0],[1,0,0],[1,-.07,0],[-1,-.07,0]],'#0a5f52');
+ [[-1,0,0,-1,0,1],[1,0,0,1,0,1],[-1,0,0,1,0,0],[-1,0,1,1,0,1],[0,0,0,0,0,1]]
+  .forEach((l,i)=>line(l.slice(0,3),l.slice(3),i<4?3:1.5,'#fff'));
+ paddle(aiX,oz,'#2b7cff');
+ const behind=ball&&ball.z>.5;if(behind)drawBall();
+ poly([[-1.08,0,.5],[1.08,0,.5],[1.08,.14,.5],[-1.08,.14,.5]],'#ffffff38');
+ line([-1.08,.14,.5],[1.08,.14,.5],3,'#fff');
+ if(ball&&!behind)drawBall();
+ paddle(px,pz,'#e8384f');
+ g.textAlign='center';g.fillStyle='#fff';g.direction='rtl';
+ g.font='700 40px system-ui';g.fillText(me,W/2+70,56);g.fillText(ai,W/2-70,56);
+ g.font='16px system-ui';g.fillText('אתה',W/2+70,80);g.fillText(two||guest?'יריב':'מחשב',W/2-70,80);
+ g.fillStyle='#fff3';g.fillRect(W/2-60,92,120,6);g.fillStyle='#ffb52e';g.fillRect(W/2+60-120*power,92,120*power,6);
+ if(status){g.font='16px system-ui';g.fillStyle='#fff';g.fillText(status,W/2,H*.23)}
+ if(msg){g.font='700 '+Math.min(24,W/17)+'px system-ui';g.fillStyle='#ffd84a';g.fillText(msg,W/2,H*.18)}
+}
+function drawBall(){const s=P(ball.x,0,ball.z),p=P(ball.x,ball.y+.04,ball.z);
+ g.fillStyle='#0005';g.beginPath();g.ellipse(s.x,s.y,s.s*.045,s.s*.02,0,0,7);g.fill();
+ g.fillStyle='#ffb52e';g.beginPath();g.arc(p.x,p.y,p.s*.045,0,7);g.fill()}
+function move(e){const half=Math.min(W*.44,H*.5),base=H*.8,A=(H*.27-base)/(1-1/2.1);
+ const s=(base+A-e.clientY)/(A+.16*half);
+ tz=Math.max(-.2,Math.min(.45,(1/Math.max(.2,s)-1)/1.1));
+ tx=Math.max(-1.3,Math.min(1.3,(e.clientX-W/2)/(half/(1+tz*1.1))))}
+addEventListener('pointermove',move);
+c.addEventListener('pointerdown',e=>{move(e);serve()});
+addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();serve()}});
+requestAnimationFrame(function loop(now){const dt=Math.min(.033,(now-last)/1000||.016);last=now;step(dt);draw();requestAnimationFrame(loop)});
+</script>
+</body>
+</html>
